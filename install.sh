@@ -350,13 +350,13 @@ merge_mcp_config() {
             local block_tmp
             block_tmp=$(mktemp)
 
-            awk -v hdr="[mcp_servers.${server}]" -v cmd="$escaped_bin" '
+            CMD_PATH="$escaped_bin" awk -v hdr="[mcp_servers.${server}]" '
                 { sub(/\r$/, "") }
                 $0 == hdr { in_blk=1; print; next }
                 /^\[/ { in_blk=0 }
                 in_blk {
                     if ($0 ~ /^command[[:space:]]*=/) {
-                        print "command = \"" cmd "\""
+                        print "command = \"" ENVIRON["CMD_PATH"] "\""
                     } else {
                         print
                     }
