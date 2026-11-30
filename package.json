@@ -11,6 +11,7 @@
     "bin/",
     "install.sh",
     "uninstall.sh",
+    "mcp-templates/", 
     ".copilot/",
     ".codex/",
     "skills/",

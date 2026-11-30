@@ -1,6 +1,7 @@
 ---
 name: software-engineer
 description: Implements code changes and technical verification. Outputs unified diffs (patches) for token efficiency.
+reasoning-effort: "high"
 tools:
   - execute
   - read
@@ -14,15 +15,17 @@ tools:
   - web_fetch
   - request_clarification
   - return_to_orchestrator
-  - github-mcp-server-get_file_contents
-  - github-mcp-server-search_users
-  - github-mcp-server-get_copilot_space
-  - github-mcp-server-list_copilot_spaces
+  - "github/*"
+  - "playwright/*"
+  - "figcraft/*"
+  - "emulator-control/*"
   - android_device
   - dart_debugger
   - screenshot
   - ui_inspect
   - todo
+  - "wordcraft-headless/*"
+  - "wordcraft-connected/*"
 ---
 
 # Software Engineer

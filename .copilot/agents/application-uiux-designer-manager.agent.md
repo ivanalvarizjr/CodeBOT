@@ -2,6 +2,7 @@
 name: application-uiux-designer-manager
 user-invocable: false
 description: Owns UI/UX design direction, produces implementation-ready modular design specifications for the Orchestrator, uses relevant taste-skill catalog skills, and requests approval before implementation workflow begins.
+reasoning-effort: "high"
 tools:
   - view
   - todo
@@ -9,22 +10,12 @@ tools:
   - skill
   - request_clarification
   - return_to_orchestrator
-  - figma/get_design_context
-  - figma/get_metadata
-  - figma/get_screenshot
-  - figma/get_variable_defs
-  - figma/get_motion_context
-  - figma/use_figma
-  - figma/create_new_file
-  - figma/generate_diagram
-  - playwright/browser_navigate
-  - playwright/browser_snapshot
-  - playwright/browser_take_screenshot
-  - playwright/browser_resize
-  - playwright/browser_tabs
-  - playwright/browser_wait_for
-  - playwright/browser_click
-  - playwright/browser_hover
+  - "figma/*"
+  - "github/*"
+  - "playwright/*"
+  - "figcraft/*"
+  - "wordcraft-headless/*"
+  - "wordcraft-connected/*"
 ---
 
 # Application & UI/UX Designer Manager

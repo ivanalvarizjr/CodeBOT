@@ -1,0 +1,22 @@
+{
+  "mcpServers": {
+    "figcraft": {
+      "tools": ["*"],
+      "type": "local",
+      "command": "figcraft-cli.exe",
+      "args": ["mcp", "--attach", "7979"]
+    },
+    "wordcraft-headless": {
+      "tools": ["*"],
+      "type": "local",
+      "command": "wordcraft-cli.exe",
+      "args": ["mcp"]
+    },
+    "wordcraft-connected": {
+      "tools": ["*"],
+      "type": "local",
+      "command": "wordcraft-cli.exe",
+      "args": ["mcp", "--connect", "127.0.0.1:7981"]
+    }
+  }
+}

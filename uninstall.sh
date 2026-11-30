@@ -39,11 +39,9 @@ remove_md_block() {
         return 0
     fi
 
-    # Jika salah satu marker ada (untuk mengatasi file yang korup), bersihkan.
     if grep -qF "$begin_marker" "$target_file" || grep -qF "$end_marker" "$target_file"; then
         local tmp_file="${target_file}.tmp"
         
-        # Hapus semua teks di antara BEGIN dan END (inklusif)
         awk -v begin="$begin_marker" -v end="$end_marker" '
             { sub(/\r$/, "") }
             $0 == begin { skip=1; next }
@@ -51,13 +49,66 @@ remove_md_block() {
             !skip { print }
         ' "$target_file" > "$tmp_file"
         
-        # Cek apakah file masih memiliki konten nyata (bukan hanya spasi/kosong)
         if grep -q '[^[:space:]]' "$tmp_file"; then
             mv "$tmp_file" "$target_file"
             echo -e "  ${GREEN}[CLEANED]${NC} Aturan CodeBOT dihapus dari $(basename "$target_file")."
         else
             rm "$target_file" "$tmp_file"
             echo -e "  ${CYAN}[DELETED]${NC} $(basename "$target_file") kosong dan telah dihapus."
+        fi
+    fi
+}
+
+# ==========================================
+# FUNGSI MCP CLEANUP (ANTI-RUSAK)
+# ==========================================
+remove_mcp_copilot() {
+    local target_file="$HOME/.copilot/mcp-config.json"
+    if [ -f "$target_file" ]; then
+        echo -e "\n${CYAN}Membersihkan Konfigurasi MCP Copilot:${NC}"
+        node -e "
+            const fs = require('fs');
+            const targetPath = process.argv[1];
+            try {
+                const data = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+                let changed = false;
+                if (data.mcpServers) {
+                    if (data.mcpServers.figcraft) { delete data.mcpServers.figcraft; changed = true; }
+                    if (data.mcpServers['wordcraft-headless']) { delete data.mcpServers['wordcraft-headless']; changed = true; }
+                    if (data.mcpServers['wordcraft-connected']) { delete data.mcpServers['wordcraft-connected']; changed = true; }
+                }
+                if (changed) {
+                    fs.writeFileSync(targetPath, JSON.stringify(data, null, 2));
+                    console.log('  \033[0;32m[CLEANED]\033[0m Konfigurasi MCP CodeBOT dihapus dari mcp-config.json.');
+                } else {
+                    console.log('  \033[0;33m[SKIP]\033[0m Tidak ada konfigurasi MCP CodeBOT yang ditemukan.');
+                }
+            } catch(e) {
+                console.log('  \033[0;31m[ERROR]\033[0m Gagal membaca mcp-config.json.');
+            }
+        " "$target_file"
+    fi
+}
+
+remove_mcp_codex() {
+    local target_file="$HOME/.codex/config.toml"
+    if [ -f "$target_file" ]; then
+        echo -e "\n${CYAN}Membersihkan Konfigurasi MCP Codex:${NC}"
+        # Menggunakan awk untuk menghapus spesifik block TOML
+        awk '
+            /^\[mcp_servers\.figcraft\]/ { skip=1; next }
+            /^\[mcp_servers\.wordcraft-headless\]/ { skip=1; next }
+            /^\[mcp_servers\.wordcraft-connected\]/ { skip=1; next }
+            /^\[/ { skip=0 }
+            !skip { print }
+        ' "$target_file" > "${target_file}.tmp"
+        
+        if ! cmp -s "$target_file" "${target_file}.tmp"; then
+            mv "${target_file}.tmp" "$target_file"
+            echo -e "  ${GREEN}[CLEANED]${NC} Konfigurasi MCP CodeBOT dihapus dari config.toml."
+        else
+            rm -f "${target_file}.tmp"
+            echo -e "  ${YELLOW}[SKIP]${NC} Tidak ada konfigurasi MCP CodeBOT di config.toml."
         fi
     fi
 }
@@ -84,6 +135,7 @@ if [ "$choice" == "1" ] || [ "$choice" == "3" ]; then
     echo -e "\n${BOLD}Memproses uninstall GitHub Copilot App...${NC}"
     COPILOT_DIR="$HOME/.copilot"
 
+    # 1. Hapus Agents
     if [ -d "$TEMP_DIR/.copilot/agents" ]; then
         for file in "$TEMP_DIR/.copilot/agents/"*.agent.md; do
             [ -e "$file" ] || continue
@@ -95,13 +147,16 @@ if [ "$choice" == "1" ] || [ "$choice" == "3" ]; then
         done
     fi
 
+    # 2. Hapus Extensions
     if [ -d "$COPILOT_DIR/extensions/CodeBOT" ]; then
         rm -rf "$COPILOT_DIR/extensions/CodeBOT"
         echo -e "  ${RED}[REMOVED]${NC} Ekstensi CodeBOT"
     fi
 
+    # 3. Bersihkan copilot-instructions.md
     remove_md_block "$COPILOT_DIR/copilot-instructions.md"
 
+    # 4. Hapus Skills
     if [ -n "$SKILL_SRC_DIR" ]; then
         for skill_path in "$SKILL_SRC_DIR/"*/; do
             [ -d "$skill_path" ] || continue
@@ -124,6 +179,9 @@ if [ "$choice" == "1" ] || [ "$choice" == "3" ]; then
             fi
         done
     fi
+
+    # 5. Bersihkan MCP Copilot
+    remove_mcp_copilot
 fi
 
 # ==========================================
@@ -133,6 +191,7 @@ if [ "$choice" == "2" ] || [ "$choice" == "3" ]; then
     echo -e "\n${BOLD}Memproses uninstall OpenAI Codex CLI...${NC}"
     CODEX_DIR="$HOME/.codex"
 
+    # 1. Hapus Agents TOML
     if [ -d "$TEMP_DIR/.codex/agents" ]; then
         for file in "$TEMP_DIR/.codex/agents/"*.toml; do
             [ -e "$file" ] || continue
@@ -144,12 +203,13 @@ if [ "$choice" == "2" ] || [ "$choice" == "3" ]; then
         done
     fi
 
+    # 2. Bersihkan AGENTS.md
     remove_md_block "$CODEX_DIR/AGENTS.md"
-
     if [ -f "$(pwd)/AGENTS.md" ] && [[ "$(pwd)" != *"node_modules"* ]]; then
         remove_md_block "$(pwd)/AGENTS.md"
     fi
 
+    # 3. Hapus Skills
     if [ -n "$SKILL_SRC_DIR" ]; then
         for skill_path in "$SKILL_SRC_DIR/"*/; do
             [ -d "$skill_path" ] || continue
@@ -181,9 +241,11 @@ if [ "$choice" == "2" ] || [ "$choice" == "3" ]; then
         done
     fi
 
-    echo -e "\n  ${YELLOW}[PERHATIAN]${NC} File ~/.codex/config.toml TIDAK dihapus."
-    echo -e "  Jika Anda ingin menghapus registrasi CodeBOT, silakan buka config.toml"
-    echo -e "  dan hapus bagian [agents.orchestrator] hingga [agents.software-engineer]."
+    # 4. Bersihkan MCP Codex
+    remove_mcp_codex
+
+    echo -e "\n  ${YELLOW}[PERHATIAN]${NC} File ~/.codex/config.toml TIDAK dihapus sepenuhnya."
+    echo -e "  Hanya konfigurasi MCP CodeBOT yang dibersihkan."
 fi
 
 rm -rf "$TEMP_DIR"

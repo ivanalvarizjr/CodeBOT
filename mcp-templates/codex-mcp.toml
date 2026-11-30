@@ -1,0 +1,11 @@
+[mcp_servers.figcraft]
+command = "figcraft-cli.exe"
+args = ["mcp", "--attach", "7979"]
+
+[mcp_servers.wordcraft-headless]
+command = "wordcraft-cli.exe"
+args = ["mcp"]
+
+[mcp_servers.wordcraft-connected]
+command = "wordcraft-cli.exe"
+args = ["mcp", "--connect", "127.0.0.1:7981"]

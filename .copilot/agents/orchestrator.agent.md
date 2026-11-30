@@ -8,6 +8,16 @@ tools:
   - agent
   - agent/runSubagent
   - todo
+  - powershell_readonly
+  - grep 
+  - search
+  - explore 
+  - file_search
+  - "github/*"
+  - "playwright/*"
+  - "figcraft/*"
+  - "wordcraft-headless/*"
+  - "wordcraft-connected/*"
   - skill
   - ask_user
 ---
