@@ -173,66 +173,245 @@ merge_md_block() {
 }
 
 # ==========================================
-# FUNGSI MCP CONFIG (ANTI-TINDIH)
+# FUNGSI PENCARIAN LOKASI .EXE LINTAS DISK
+# ==========================================
+resolve_mcp_executable() {
+    local base_name="$1"
+    local found=""
+
+    # 1. Cek cepat jika kebetulan terdaftar di Environment Variable (PATH)
+    if command -v cmd.exe &> /dev/null; then
+        found=$(cmd.exe /c where "${base_name}.exe" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r')
+        if [ -z "$found" ]; then
+            found=$(cmd.exe /c where "$base_name" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r')
+        fi
+    fi
+
+    if [ -z "$found" ]; then
+        found=$(command -v "${base_name}.exe" 2>/dev/null || command -v "$base_name" 2>/dev/null || true)
+    fi
+
+    # 2. Cek relatif di sekitar direktori aktif (misal ..\wordcraft-cli.exe)
+    if [ -z "$found" ]; then
+        for rel_dir in "$(pwd)" "$(dirname "$(pwd)")"; do
+            if [ -f "${rel_dir}/${base_name}.exe" ]; then
+                found="${rel_dir}/${base_name}.exe"
+                break
+            elif [ -f "${rel_dir}/${base_name}" ]; then
+                found="${rel_dir}/${base_name}"
+                break
+            fi
+        done
+    fi
+
+    # 3. Pindai langsung seluruh drive aktif (C:\ s/d Z:\) tanpa bergantung Environment Variable
+    if [ -z "$found" ]; then
+        local has_win_drives=0
+        for drive in {c..z}; do
+            if [ -d "/${drive}" ]; then
+                has_win_drives=1
+                found=$(find "/${drive}" -maxdepth 5 \
+                    \( -iname 'Windows' -o -iname 'ProgramData' -o -iname 'Recovery' -o -iname '$Recycle.Bin' -o -iname 'System Volume Information' -o -iname 'WindowsApps' -o -iname 'Packages' -o -iname 'node_modules' -o -iname '.git' -o -iname '.cache' -o -iname '.venv' -o -iname 'venv' -o -iname 'Temp' \) -prune \
+                    -o -type f \( -iname "${base_name}.exe" -o -name "$base_name" \) -print -quit 2>/dev/null)
+                [ -n "$found" ] && break
+            fi
+        done
+
+        # Fallback untuk Linux/macOS non-Windows
+        if [ "$has_win_drives" -eq 0 ] && [ -z "$found" ]; then
+            found=$(find "$HOME" /usr/local /opt -maxdepth 4 \
+                \( -name 'node_modules' -o -name '.git' -o -name '.cache' \) -prune \
+                -o -type f -name "$base_name" -print -quit 2>/dev/null)
+        fi
+    fi
+
+    # 4. Konversi ke format path native Windows (C:\..., D:\..., E:\...)
+    if [ -n "$found" ]; then
+        if command -v cygpath &> /dev/null; then
+            found=$(cygpath -w "$found" < /dev/null 2>/dev/null || echo "$found")
+        fi
+        echo "$found"
+        return 0
+    fi
+
+    return 1
+}
+
+# ==========================================
+# FUNGSI MCP CONFIG (ANTI-TINDIH + TRUE PATH)
 # ==========================================
 merge_mcp_config() {
     local target_file="$1"; local source_file="$2"; local type="$3"
+    local figcraft_bin="$4"; local wordcraft_bin="$5"
     
     mkdir -p "$(dirname "$target_file")"
 
     if [ "$type" == "json" ]; then
-        if [ -f "$target_file" ]; then
-            # Menggunakan node untuk deep merge JSON agar aman dari karakter aneh
-            node -e "
-                const fs = require('fs');
-                const targetPath = process.argv[1];
-                const sourcePath = process.argv[2];
-                try {
-                    const target = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
-                    const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
-                    if (!target.mcpServers) target.mcpServers = {};
-                    target.mcpServers = { ...target.mcpServers, ...source.mcpServers };
-                    fs.writeFileSync(targetPath, JSON.stringify(target, null, 2));
-                    console.log('  \033[0;32m[UPDATE]\033[0m Konfigurasi MCP digabungkan ke ' + require('path').basename(targetPath) + '.');
-                } catch(e) {
-                    console.log('  \033[0;31m[ERROR]\033[0m Gagal merge JSON: ' + e.message);
+        node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const targetPath = process.argv[1];
+            const sourcePath = process.argv[2];
+            const figcraftBin = process.argv[3] || '';
+            const wordcraftBin = process.argv[4] || '';
+
+            try {
+                const source = JSON.parse(fs.readFileSync(sourcePath, 'utf8'));
+                const validServers = {};
+                const skipped = [];
+
+                if (source.mcpServers) {
+                    for (const [name, cfg] of Object.entries(source.mcpServers)) {
+                        const cmd = (cfg.command || '').toLowerCase();
+                        if (cmd.includes('figcraft-cli')) {
+                            if (figcraftBin) {
+                                validServers[name] = { ...cfg, command: figcraftBin };
+                            } else {
+                                skipped.push(name);
+                            }
+                        } else if (cmd.includes('wordcraft-cli')) {
+                            if (wordcraftBin) {
+                                validServers[name] = { ...cfg, command: wordcraftBin };
+                            } else {
+                                skipped.push(name);
+                            }
+                        } else {
+                            validServers[name] = cfg;
+                        }
+                    }
                 }
-            " "$target_file" "$source_file"
-        else
-            cp "$source_file" "$target_file"
-            echo -e "  ${CYAN}[NEW]${NC} $(basename "$target_file") dibuat dengan konfigurasi MCP."
-        fi
+
+                if (skipped.length > 0) {
+                    console.log('  \033[1;33m[SKIP]\033[0m MCP dilewati (file .exe tidak ditemukan): ' + skipped.join(', '));
+                }
+
+                if (Object.keys(validServers).length === 0) {
+                    console.log('  \033[1;33m[SKIP]\033[0m Tidak ada MCP valid yang didaftarkan ke ' + path.basename(targetPath) + '.');
+                    process.exit(0);
+                }
+
+                const isNew = !fs.existsSync(targetPath);
+                const target = isNew ? {} : JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+                if (!target.mcpServers) target.mcpServers = {};
+                target.mcpServers = { ...target.mcpServers, ...validServers };
+                fs.writeFileSync(targetPath, JSON.stringify(target, null, 2));
+
+                if (isNew) {
+                    console.log('  \033[0;36m[NEW]\033[0m ' + path.basename(targetPath) + ' dibuat dengan true path MCP: ' + Object.keys(validServers).join(', '));
+                } else {
+                    console.log('  \033[0;32m[UPDATE]\033[0m Konfigurasi MCP digabungkan ke ' + path.basename(targetPath) + ': ' + Object.keys(validServers).join(', '));
+                }
+            } catch(e) {
+                console.log('  \033[0;31m[ERROR]\033[0m Gagal merge JSON: ' + e.message);
+            }
+        " "$target_file" "$source_file" "$figcraft_bin" "$wordcraft_bin" < /dev/null
 
     elif [ "$type" == "toml" ]; then
-        if [ -f "$target_file" ]; then
-            if grep -q "\[mcp_servers.figcraft\]" "$target_file"; then
-                echo -e "  ${GREEN}[SKIP]${NC} Konfigurasi MCP sudah ada di $(basename "$target_file")."
+        local updated=0
+        local skipped_list=()
+        [ ! -f "$target_file" ] && touch "$target_file"
+
+        for server in "figcraft" "wordcraft-headless" "wordcraft-connected"; do
+            local bin_path=""
+            if [ "$server" == "figcraft" ]; then
+                bin_path="$figcraft_bin"
             else
-                echo "" >> "$target_file"
-                cat "$source_file" >> "$target_file"
-                echo -e "  ${YELLOW}[UPDATE]${NC} Konfigurasi MCP ditambahkan ke $(basename "$target_file")."
+                bin_path="$wordcraft_bin"
             fi
+
+            if [ -z "$bin_path" ]; then
+                skipped_list+=("$server")
+                continue
+            fi
+
+            local escaped_bin="${bin_path//\\/\\\\}"
+            local block_tmp
+            block_tmp=$(mktemp)
+
+            awk -v hdr="[mcp_servers.${server}]" -v cmd="$escaped_bin" '
+                { sub(/\r$/, "") }
+                $0 == hdr { in_blk=1; print; next }
+                /^\[/ { in_blk=0 }
+                in_blk {
+                    if ($0 ~ /^command[[:space:]]*=/) {
+                        print "command = \"" cmd "\""
+                    } else {
+                        print
+                    }
+                }
+            ' "$source_file" > "$block_tmp"
+
+            if grep -q "\[mcp_servers\.${server}\]" "$target_file"; then
+                local existing_tmp
+                existing_tmp=$(mktemp)
+                awk -v hdr="[mcp_servers.${server}]" '
+                    { sub(/\r$/, "") }
+                    $0 == hdr { in_blk=1; print; next }
+                    /^\[/ { in_blk=0 }
+                    in_blk { print }
+                ' "$target_file" > "$existing_tmp"
+
+                if ! cmp -s "$block_tmp" "$existing_tmp"; then
+                    local replaced_file="${target_file}.tmp"
+                    awk -v hdr="[mcp_servers.${server}]" -v bfile="$block_tmp" '
+                        { sub(/\r$/, "") }
+                        $0 == hdr {
+                            while ((getline line < bfile) > 0) print line
+                            close(bfile)
+                            skip=1
+                            next
+                        }
+                        /^\[/ { skip=0 }
+                        !skip { print }
+                    ' "$target_file" > "$replaced_file"
+                    mv "$replaced_file" "$target_file"
+                    updated=1
+                fi
+                rm -f "$existing_tmp"
+            else
+                [ -s "$target_file" ] && echo "" >> "$target_file"
+                cat "$block_tmp" >> "$target_file"
+                updated=1
+            fi
+
+            rm -f "$block_tmp"
+        done
+
+        if [ ${#skipped_list[@]} -gt 0 ]; then
+            echo -e "  ${YELLOW}[SKIP]${NC} MCP dilewati (file .exe tidak ditemukan): ${skipped_list[*]}"
+        fi
+
+        if [ "$updated" -eq 1 ]; then
+            echo -e "  ${GREEN}[UPDATE]${NC} Konfigurasi MCP (true path) diperbarui di $(basename "$target_file")."
         else
-            cp "$source_file" "$target_file"
-            echo -e "  ${CYAN}[NEW]${NC} $(basename "$target_file") dibuat dengan konfigurasi MCP."
+            echo -e "  ${GREEN}[SKIP]${NC} Tidak ada perubahan konfigurasi MCP di $(basename "$target_file")."
         fi
     fi
 }
 
-check_mcp_availability() {
-    echo -e "\n${CYAN}Memeriksa Ketersediaan MCP Executables:${NC}"
-    
-    if command -v figcraft-cli &> /dev/null || cmd.exe /c where figcraft-cli < /dev/null &> /dev/null 2>&1; then
-        echo -e "  ${GREEN}[OK]${NC} 'figcraft-cli' terdeteksi di PATH."
+setup_mcp_servers() {
+    local target_file="$1"; local source_file="$2"; local type="$3"
+
+    echo -e "\n${CYAN}Memindai Lokasi .exe MCP di Seluruh Disk:${NC}"
+    local figcraft_bin=""
+    local wordcraft_bin=""
+
+    figcraft_bin=$(resolve_mcp_executable "figcraft-cli" || true)
+    if [ -n "$figcraft_bin" ]; then
+        echo -e "  ${GREEN}[FOUND]${NC} figcraft-cli -> ${BOLD}${figcraft_bin}${NC}"
     else
-        echo -e "  ${YELLOW}[WARNING]${NC} 'figcraft-cli' tidak ditemukan di PATH. MCP FigCraft mungkin gagal berjalan."
+        echo -e "  ${YELLOW}[NOT FOUND]${NC} 'figcraft-cli.exe' tidak ditemukan di disk mana pun. MCP figcraft akan di-skip."
     fi
 
-    if command -v wordcraft-cli &> /dev/null || cmd.exe /c where wordcraft-cli < /dev/null &> /dev/null 2>&1; then
-        echo -e "  ${GREEN}[OK]${NC} 'wordcraft-cli' terdeteksi di PATH."
+    wordcraft_bin=$(resolve_mcp_executable "wordcraft-cli" || true)
+    if [ -n "$wordcraft_bin" ]; then
+        echo -e "  ${GREEN}[FOUND]${NC} wordcraft-cli -> ${BOLD}${wordcraft_bin}${NC}"
     else
-        echo -e "  ${YELLOW}[WARNING]${NC} 'wordcraft-cli' tidak ditemukan di PATH. MCP WordCraft mungkin gagal berjalan."
+        echo -e "  ${YELLOW}[NOT FOUND]${NC} 'wordcraft-cli.exe' tidak ditemukan di disk mana pun. MCP wordcraft-headless & wordcraft-connected akan di-skip."
     fi
+
+    echo -e "\n${CYAN}Memeriksa Konfigurasi MCP ($(basename "$target_file")):${NC}"
+    merge_mcp_config "$target_file" "$source_file" "$type" "$figcraft_bin" "$wordcraft_bin"
 }
 
 # ==========================================
@@ -263,10 +442,8 @@ if [ "$choice" == "1" ]; then
 
     # --- MERGE MCP COPILOT ---
     if [ -f "$TEMP_DIR/mcp-templates/copilot-mcp.json" ]; then
-        echo -e "\n${CYAN}Memeriksa Konfigurasi MCP Copilot:${NC}"
         MCP_CONFIG_FILE="$HOME/.copilot/mcp-config.json"
-        merge_mcp_config "$MCP_CONFIG_FILE" "$TEMP_DIR/mcp-templates/copilot-mcp.json" "json"
-        check_mcp_availability
+        setup_mcp_servers "$MCP_CONFIG_FILE" "$TEMP_DIR/mcp-templates/copilot-mcp.json" "json"
     fi
 
 elif [ "$choice" == "2" ]; then
@@ -308,9 +485,7 @@ elif [ "$choice" == "2" ]; then
 
     # --- MERGE MCP CODEX ---
     if [ -f "$TEMP_DIR/mcp-templates/codex-mcp.toml" ]; then
-        echo -e "\n${CYAN}Memeriksa Konfigurasi MCP Codex:${NC}"
-        merge_mcp_config "$CONFIG_FILE" "$TEMP_DIR/mcp-templates/codex-mcp.toml" "toml"
-        check_mcp_availability
+        setup_mcp_servers "$CONFIG_FILE" "$TEMP_DIR/mcp-templates/codex-mcp.toml" "toml"
     fi
 fi
 

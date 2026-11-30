@@ -96,6 +96,7 @@ remove_mcp_codex() {
         echo -e "\n${CYAN}Membersihkan Konfigurasi MCP Codex:${NC}"
         # Menggunakan awk untuk menghapus spesifik block TOML
         awk '
+            { sub(/\r$/, "") }
             /^\[mcp_servers\.figcraft\]/ { skip=1; next }
             /^\[mcp_servers\.wordcraft-headless\]/ { skip=1; next }
             /^\[mcp_servers\.wordcraft-connected\]/ { skip=1; next }
@@ -116,7 +117,7 @@ remove_mcp_codex() {
 REPO_URL="https://github.com/ivanalvarizjr/CodeBOT.git"
 TEMP_DIR=$(mktemp -d)
 echo -e "\n${CYAN}Mengambil daftar file CodeBOT dari repositori...${NC}"
-git clone --depth 1 "$REPO_URL" "$TEMP_DIR" &>/dev/null
+git clone --depth 1 "$REPO_URL" "$TEMP_DIR" < /dev/null &>/dev/null
 
 # Menentukan direktori sumber Skills di repo
 SKILL_SRC_DIR=""
