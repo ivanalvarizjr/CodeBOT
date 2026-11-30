@@ -1,4 +1,8 @@
-[mcp_servers.figcraft]
+[mcp_servers.figcraft-headless]
+command = "figcraft-cli.exe"
+args = ["mcp"]
+
+[mcp_servers.figcraft-connected]
 command = "figcraft-cli.exe"
 args = ["mcp", "--attach", "7979"]
 

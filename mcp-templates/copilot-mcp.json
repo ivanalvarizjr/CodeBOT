@@ -1,6 +1,12 @@
 {
   "mcpServers": {
-    "figcraft": {
+    "figcraft-headless": {
+      "tools": ["*"],
+      "type": "local",
+      "command": "figcraft-cli.exe",
+      "args": ["mcp"]
+    },
+    "figcraft-connected": {
       "tools": ["*"],
       "type": "local",
       "command": "figcraft-cli.exe",

@@ -73,9 +73,10 @@ remove_mcp_copilot() {
                 const data = JSON.parse(fs.readFileSync(targetPath, 'utf8'));
                 let changed = false;
                 if (data.mcpServers) {
-                    if (data.mcpServers.figcraft) { delete data.mcpServers.figcraft; changed = true; }
-                    if (data.mcpServers['wordcraft-headless']) { delete data.mcpServers['wordcraft-headless']; changed = true; }
-                    if (data.mcpServers['wordcraft-connected']) { delete data.mcpServers['wordcraft-connected']; changed = true; }
+                    const targets = ['figcraft', 'figcraft-headless', 'figcraft-connected', 'wordcraft-headless', 'wordcraft-connected'];
+                    for (const key of targets) {
+                        if (data.mcpServers[key]) { delete data.mcpServers[key]; changed = true; }
+                    }
                 }
                 if (changed) {
                     fs.writeFileSync(targetPath, JSON.stringify(data, null, 2));
@@ -98,6 +99,8 @@ remove_mcp_codex() {
         awk '
             { sub(/\r$/, "") }
             /^\[mcp_servers\.figcraft\]/ { skip=1; next }
+            /^\[mcp_servers\.figcraft-headless\]/ { skip=1; next }
+            /^\[mcp_servers\.figcraft-connected\]/ { skip=1; next }
             /^\[mcp_servers\.wordcraft-headless\]/ { skip=1; next }
             /^\[mcp_servers\.wordcraft-connected\]/ { skip=1; next }
             /^\[/ { skip=0 }

@@ -302,7 +302,10 @@ merge_mcp_config() {
                 const target = isNew ? {} : JSON.parse(fs.readFileSync(targetPath, 'utf8'));
                 if (!target.mcpServers) target.mcpServers = {};
 
-                // Bersihkan entri rusak dari versi sebelumnya jika binary tidak ditemukan
+                // Bersihkan entri lama 'figcraft' atau entri rusak dari versi sebelumnya
+                if (target.mcpServers.figcraft) {
+                    delete target.mcpServers.figcraft;
+                }
                 for (const name of skipped) {
                     if (target.mcpServers[name] && String(target.mcpServers[name].command || '').startsWith('Microsoft Windows')) {
                         delete target.mcpServers[name];
@@ -333,9 +336,22 @@ merge_mcp_config() {
         local skipped_list=()
         [ ! -f "$target_file" ] && touch "$target_file"
 
-        for server in "figcraft" "wordcraft-headless" "wordcraft-connected"; do
+        # Hapus blok lama [mcp_servers.figcraft] jika masih ada agar tidak duplikat dengan figcraft-headless/connected
+        if grep -q '^\[mcp_servers\.figcraft\]' "$target_file"; then
+            local cleaned_legacy="${target_file}.tmp"
+            awk '
+                { sub(/\r$/, "") }
+                /^\[mcp_servers\.figcraft\]/ { skip=1; next }
+                /^\[/ { skip=0 }
+                !skip { print }
+            ' "$target_file" > "$cleaned_legacy"
+            mv "$cleaned_legacy" "$target_file"
+            updated=1
+        fi
+
+        for server in "figcraft-headless" "figcraft-connected" "wordcraft-headless" "wordcraft-connected"; do
             local bin_path=""
-            if [ "$server" == "figcraft" ]; then
+            if [[ "$server" == figcraft* ]]; then
                 bin_path="$figcraft_bin"
             else
                 bin_path="$wordcraft_bin"
@@ -422,7 +438,7 @@ setup_mcp_servers() {
     if [ -n "$figcraft_bin" ]; then
         echo -e "  ${GREEN}[FOUND]${NC} figcraft-cli -> ${BOLD}${figcraft_bin}${NC}"
     else
-        echo -e "  ${YELLOW}[NOT FOUND]${NC} 'figcraft-cli.exe' tidak ditemukan di disk mana pun. MCP figcraft akan di-skip."
+        echo -e "  ${YELLOW}[NOT FOUND]${NC} 'figcraft-cli.exe' tidak ditemukan di disk mana pun. MCP figcraft-headless & figcraft-connected akan di-skip."
     fi
 
     wordcraft_bin=$(resolve_mcp_executable "wordcraft-cli" || true)
