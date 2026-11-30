@@ -1,6 +1,6 @@
 {
   "name": "codebott",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "Cross-platform AI multi-agent orchestration harness for GitHub Copilot and OpenAI Codex.",
   "type": "module",
   "main": "bin/codebot.js",
