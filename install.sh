@@ -222,13 +222,13 @@ merge_mcp_config() {
 check_mcp_availability() {
     echo -e "\n${CYAN}Memeriksa Ketersediaan MCP Executables:${NC}"
     
-    if command -v figcraft-cli &> /dev/null || cmd.exe /c where figcraft-cli &> /dev/null 2>&1; then
+    if command -v figcraft-cli &> /dev/null || cmd.exe /c where figcraft-cli < /dev/null &> /dev/null 2>&1; then
         echo -e "  ${GREEN}[OK]${NC} 'figcraft-cli' terdeteksi di PATH."
     else
         echo -e "  ${YELLOW}[WARNING]${NC} 'figcraft-cli' tidak ditemukan di PATH. MCP FigCraft mungkin gagal berjalan."
     fi
 
-    if command -v wordcraft-cli &> /dev/null || cmd.exe /c where wordcraft-cli &> /dev/null 2>&1; then
+    if command -v wordcraft-cli &> /dev/null || cmd.exe /c where wordcraft-cli < /dev/null &> /dev/null 2>&1; then
         echo -e "  ${GREEN}[OK]${NC} 'wordcraft-cli' terdeteksi di PATH."
     else
         echo -e "  ${YELLOW}[WARNING]${NC} 'wordcraft-cli' tidak ditemukan di PATH. MCP WordCraft mungkin gagal berjalan."

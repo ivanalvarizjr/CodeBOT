@@ -4,3 +4,5 @@ pycache/
 .env
 .env.local
 .vscode/
+install.sh.bak
+uninstall.sh.bak

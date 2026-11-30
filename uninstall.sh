@@ -86,7 +86,7 @@ remove_mcp_copilot() {
             } catch(e) {
                 console.log('  \033[0;31m[ERROR]\033[0m Gagal membaca mcp-config.json.');
             }
-        " "$target_file"
+        " "$target_file" < /dev/null
     fi
 }
 
