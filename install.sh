@@ -179,16 +179,25 @@ resolve_mcp_executable() {
     local base_name="$1"
     local found=""
 
-    # 1. Cek cepat jika kebetulan terdaftar di Environment Variable (PATH)
-    if command -v cmd.exe &> /dev/null; then
-        found=$(cmd.exe /c where "${base_name}.exe" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r')
-        if [ -z "$found" ]; then
-            found=$(cmd.exe /c where "$base_name" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r')
+    # 1. Cek cepat di PATH via where.exe langsung (tanpa cmd.exe /c agar terhindar dari MSYS2 path conversion)
+    if command -v where.exe &> /dev/null; then
+        local win_where=""
+        win_where=$(where.exe "${base_name}.exe" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r' || true)
+        if [ -z "$win_where" ]; then
+            win_where=$(where.exe "$base_name" < /dev/null 2>/dev/null | head -n 1 | tr -d '\r' || true)
+        fi
+        if [ -n "$win_where" ]; then
+            if command -v cygpath &> /dev/null; then
+                win_where=$(cygpath -u "$win_where" < /dev/null 2>/dev/null || echo "$win_where")
+            fi
+            [ -f "$win_where" ] && found="$win_where"
         fi
     fi
 
     if [ -z "$found" ]; then
-        found=$(command -v "${base_name}.exe" 2>/dev/null || command -v "$base_name" 2>/dev/null || true)
+        local cmd_found=""
+        cmd_found=$(command -v "${base_name}.exe" 2>/dev/null || command -v "$base_name" 2>/dev/null || true)
+        [ -n "$cmd_found" ] && [ -f "$cmd_found" ] && found="$cmd_found"
     fi
 
     # 2. Cek relatif di sekitar direktori aktif (misal ..\wordcraft-cli.exe)
@@ -210,23 +219,27 @@ resolve_mcp_executable() {
         for drive in {c..z}; do
             if [ -d "/${drive}" ]; then
                 has_win_drives=1
-                found=$(find "/${drive}" -maxdepth 5 \
+                found=$(find "/${drive}" -maxdepth 6 \
                     \( -iname 'Windows' -o -iname 'ProgramData' -o -iname 'Recovery' -o -iname '$Recycle.Bin' -o -iname 'System Volume Information' -o -iname 'WindowsApps' -o -iname 'Packages' -o -iname 'node_modules' -o -iname '.git' -o -iname '.cache' -o -iname '.venv' -o -iname 'venv' -o -iname 'Temp' \) -prune \
-                    -o -type f \( -iname "${base_name}.exe" -o -name "$base_name" \) -print -quit 2>/dev/null)
-                [ -n "$found" ] && break
+                    -o -type f \( -iname "${base_name}.exe" -o -name "$base_name" \) -print -quit 2>/dev/null || true)
+                if [ -n "$found" ] && [ -f "$found" ]; then
+                    break
+                fi
+                found=""
             fi
         done
 
         # Fallback untuk Linux/macOS non-Windows
         if [ "$has_win_drives" -eq 0 ] && [ -z "$found" ]; then
-            found=$(find "$HOME" /usr/local /opt -maxdepth 4 \
+            found=$(find "$HOME" /usr/local /opt -maxdepth 5 \
                 \( -name 'node_modules' -o -name '.git' -o -name '.cache' \) -prune \
-                -o -type f -name "$base_name" -print -quit 2>/dev/null)
+                -o -type f -name "$base_name" -print -quit 2>/dev/null || true)
+            [ -n "$found" ] && [ ! -f "$found" ] && found=""
         fi
     fi
 
-    # 4. Konversi ke format path native Windows (C:\..., D:\..., E:\...)
-    if [ -n "$found" ]; then
+    # 4. Validasi file fisik & konversi ke format path native Windows (C:\..., D:\..., E:\...)
+    if [ -n "$found" ] && [ -f "$found" ]; then
         if command -v cygpath &> /dev/null; then
             found=$(cygpath -w "$found" < /dev/null 2>/dev/null || echo "$found")
         fi
@@ -285,14 +298,23 @@ merge_mcp_config() {
                     console.log('  \033[1;33m[SKIP]\033[0m MCP dilewati (file .exe tidak ditemukan): ' + skipped.join(', '));
                 }
 
+                const isNew = !fs.existsSync(targetPath);
+                const target = isNew ? {} : JSON.parse(fs.readFileSync(targetPath, 'utf8'));
+                if (!target.mcpServers) target.mcpServers = {};
+
+                // Bersihkan entri rusak dari versi sebelumnya jika binary tidak ditemukan
+                for (const name of skipped) {
+                    if (target.mcpServers[name] && String(target.mcpServers[name].command || '').startsWith('Microsoft Windows')) {
+                        delete target.mcpServers[name];
+                    }
+                }
+
                 if (Object.keys(validServers).length === 0) {
+                    if (!isNew) fs.writeFileSync(targetPath, JSON.stringify(target, null, 2));
                     console.log('  \033[1;33m[SKIP]\033[0m Tidak ada MCP valid yang didaftarkan ke ' + path.basename(targetPath) + '.');
                     process.exit(0);
                 }
 
-                const isNew = !fs.existsSync(targetPath);
-                const target = isNew ? {} : JSON.parse(fs.readFileSync(targetPath, 'utf8'));
-                if (!target.mcpServers) target.mcpServers = {};
                 target.mcpServers = { ...target.mcpServers, ...validServers };
                 fs.writeFileSync(targetPath, JSON.stringify(target, null, 2));
 
