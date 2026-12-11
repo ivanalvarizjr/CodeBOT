@@ -1,16 +1,17 @@
 approval_policy = "on-request"
 default_permissions = ":workspace"
+project_doc_max_bytes = 65536
 
 [features]
-multi_agent = true # Mengaktifkan tool untuk memanggil subagent[reference:8]
+multi_agent = true # Mengaktifkan tool untuk memanggil subagent
 prefer_mxc = true
 
 [features.multi_agent_v2]
 enabled = true
-# Batas waktu tunggu minimal dan default dinaikkan (misal 5 menit / 300.000 ms)
+# Batas waktu tunggu minimal dan default dinaikkan (5 menit / 300.000 ms)
 min_wait_timeout_ms = 300000
 default_wait_timeout_ms = 300000
-# Batas waktu maksimal (misal 30 menit / 1.800.000 ms untuk long task)
+# Batas waktu maksimal (60 menit / 3.600.000 ms untuk long task)
 max_wait_timeout_ms = 3600000
 
 [windows]
@@ -18,7 +19,7 @@ sandbox = "unelevated"
 
 [agents]
 max_concurrent_threads_per_session = 6
-max_depth = 1
+max_depth = 2
 
 [agents.orchestrator]
 description = "Leader dan governance; mengoordinasikan empat agen spesialis."

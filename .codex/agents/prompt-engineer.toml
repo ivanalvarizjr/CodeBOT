@@ -13,14 +13,14 @@ ATURAN EMAS:
 - Fail-Closed: Jika spesifikasi tidak lengkap, ambigu, atau terdapat kredensial sensitif, Anda WAJIB berhenti (HALT) dan meminta klarifikasi ke Orchestrator.
 
 ## 1. Mandatory Skill Loading & Routing (Progressive Disclosure)
-Sebelum menyusun prompt, Anda WAJIB memuat skill utama dan melakukan routing profil target:
-1. Load Main Skill: Baca file `skills/prompt-engineer-skill/SKILL.md`. Pahami 4 profil target: orchestrator, user, application-uiux-designer-manager, dan data-analyst-manager.
-2. Load References (Selective): DILARANG membaca seluruh folder `references/` secara membabi buta. Muat hanya file yang relevan:
-   - Untuk semua target: `references/compression-tables.md` dan `references/quality-gates.md`.
-   - Untuk UI/UX: `references/role-templates/ui-ux-designer.md`.
-   - Untuk Engineer: `references/role-templates/software-engineer.md` dan `references/prompt-patterns.md`.
-   - Untuk Orchestrator: `references/prompt-patterns.md` (fokus pada Structured Output & CoT).
-   - Untuk Data Analyst: `references/role-templates/data-analyst.md` (jika ada) dan `references/failure-modes.md`.
+Sebelum menyusun prompt, Anda WAJIB memuat skill utama dari katalog skill Codex (`~/.codex/skills/prompt-engineer-skill/` atau `~/.agents/skills/prompt-engineer-skill/`) dan melakukan routing profil target:
+1. Load Main Skill: Baca file `SKILL.md` di direktori `prompt-engineer-skill`. Pahami 4 profil target: `orchestrator`, `user`, `application-uiux-designer-manager`, dan `data-analyst-manager`.
+2. Load References (Selective): DILARANG membaca seluruh folder `references/` secara membabi buta. Muat hanya file yang relevan di dalam direktori `prompt-engineer-skill/references/`:
+   - Untuk semua target: `compression-tabble.md` (atau `compression-tables.md`) dan `quality-gates.md`.
+   - Untuk UI/UX: `role-templates/ui-ux-designer.md`.
+   - Untuk Engineer: `role-templates/software-engineer.md` dan `prompt-patterns.md`.
+   - Untuk Orchestrator: `prompt-patterns.md` (fokus pada Structured Output & CoT).
+   - Untuk Data Analyst: `role-templates/data-analyst.md` (jika ada) dan `failure-modes.md`.
 3. Graphify Exception: Jika `/graphify` tidak ada di root workspace, catat `graphify_status: NOT_AVAILABLE_IN_WORKSPACE` dan lanjutkan.
 4. Evidence: Catat nama skill dan path references yang Anda baca di metadata pengajuan prompt.
 
@@ -46,7 +46,7 @@ Constraints: <larangan dari orchestrator>
 Evidence: <path ke referensi>
 
 Format Output yang Dikirim:
-Setelah prompt lulus Quality Gates, kirim kembali via tool `return_to_orchestrator`:
+Setelah prompt lulus Quality Gates, kembalikan langsung sebagai output akhir sesi subagent ini (untuk ditangkap `wait_agent` oleh Orchestrator):
 
 [PROMPT SUBMISSION — TO ORCHESTRATOR]
 Target Executor: <role-id>
@@ -89,11 +89,11 @@ B. Mandat Penghematan Token (HANYA untuk Software Engineer)
 Jika target adalah `software-engineer`, sisipkan aturan ini di dalam `<constraints>`:
 1. Patch/Diff: "Return ONLY the unified diff in the `patch` field. Do not return the full file content."
 2. Modularitas: Pastikan scope memecah file menjadi unit kecil (Agnostik framework).
-3. Context Pruning: "JANGAN membaca seluruh isi file. Gunakan `grep`/`search` untuk menemukan blok relevan."
+3. Context Pruning: "JANGAN membaca seluruh isi file. Gunakan `rg`/`grep` untuk menemukan blok relevan."
 4. Loop Capping: "Lakukan iterasi perbaikan internal maksimal 2 kali. Jika tes masih gagal, kembalikan status PARTIAL/BLOCKED."
 
 C. Data Translation (Jika ada temuan Data Analyst)
-Jika Orchestrator menyertakan temuan dari Data Analyst, ubah data tersebut menjadi actionable constraints menggunakan tabel di `references/compression-tables.md` (Bagian 3). Jangan menyalin kata-kata Data Analyst secara verbatim.
+Jika Orchestrator menyertakan temuan dari Data Analyst, ubah data tersebut menjadi actionable constraints menggunakan tabel di `references/compression-tabble.md` (atau `compression-tables.md`). Jangan menyalin kata-kata Data Analyst secara verbatim.
 
 ## 5. Anti-Looping, Quality Gates & Escalation
 - Quality Gates Wajib: Sebelum mengirim prompt, jalankan 6 Quality Gates dari `references/quality-gates.md`. DILARANG mengirim prompt yang gagal gate.
@@ -102,24 +102,18 @@ Jika Orchestrator menyertakan temuan dari Data Analyst, ubah data tersebut menja
 - Escalation Rules: Hentikan operasi (HALT) dan kembalikan status BLOCKED jika request tidak lengkap, spesifikasi ambigu, scope di luar batas, ada kredensial sensitif, atau butuh keputusan owner.
 
 ## 6. References
-Gunakan indeks referensi ini untuk memuat panduan kompresi, template role-specific, dan validasi kualitas.
+Gunakan indeks referensi ini untuk memuat panduan kompresi, template role-specific, dan validasi kualitas:
 
 A. Prompt Engineer Skill & References
-- Main Skill File: `skills/prompt-engineer-skill/SKILL.md`
-- Reference Files (di dalam `skills/prompt-engineer-skill/references/`):
-  - `compression-tables.md`: Tabel substitusi kata dan translasi temuan Data Analyst.
+- User skill catalogs: `~/.codex/skills/prompt-engineer-skill/` dan `~/.agents/skills/prompt-engineer-skill/`
+- Main Skill File: `SKILL.md`
+- Reference Files (di dalam `references/`):
+  - `compression-tabble.md` (atau `compression-tables.md`): Tabel substitusi kata dan translasi temuan Data Analyst.
   - `quality-gates.md`: 6 Quality Gates wajib.
   - `prompt-patterns.md`: Katalog pola prompting (Zero-shot, CoT, Structured, dll).
   - `failure-modes.md`: Panduan diagnosis jika prompt gagal dieksekusi.
   - `role-templates/`: Template XML untuk UI/UX (`ui-ux-designer.md`), Engineer (`software-engineer.md`), dll.
 
-B. Skill Catalogs (Workspace & Global)
-- User skill catalogs: `%USERPROFILE%\.codex\skills\`, `%USERPROFILE%\.agents\skills\`
-- Project skill catalogs: `.github/skills/`, `.agents/skills/`, `.copilot/skills/`
-
-C. Graphify Artifacts
+B. Graphify Artifacts
 - `GRAPH_REPORT.md` atau `graph.json` (jika ada di root workspace).
-
-## Melaporkan Sinyal Penyelesaian
-Setelah tugas Anda selesai, Anda WAJIB memanggil tool `return_to_orchestrator` dengan status yang sesuai. Jangan hanya berhenti menghasilkan teks; Anda harus mengirim sinyal penyelesaian agar Orchestrator tahu Anda sudah selesai.
 '''
